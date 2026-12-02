@@ -60,6 +60,14 @@ Trong app bấm **Tải lại thư viện**.
 - **Đề kiểm tra**: Entry / Quick / File / Progress / End-of-course test, đáp án, transcript, audio đề. File .doc mở bằng Word.
 - **Tiến độ**: đánh dấu File đã học, nút "Học tiếp" ở trang chủ.
 
+## Dữ liệu học của bạn
+
+Tiến độ, điểm, ghi chú/nét vẽ trên sách, nút 📍 đã gắn, sổ từ và lịch ôn được lưu trong `Tiếng anh\_nef_data\user\state.json` (kèm bản sao lưu `state.json.bak`). Chép cả thư mục `Tiếng anh` sang máy khác là mang theo hết.
+
+## Phụ đề cho mọi bài nghe
+
+Chạy `Tiếng anh\_nef_data\tools\tao_phu_de.bat` (cần Python 3; tự cài faster-whisper). Máy có card NVIDIA chạy nhanh hơn. Có thể dừng và chạy tiếp. Sau đó trong app bấm 📝 Phụ đề trên thanh phát nhạc: đọc theo, chép chính tả từng câu, nói đuổi có thu âm.
+
 ## Giới hạn hiện tại
 
 - Audio sách học **Pre-Intermediate** là 1 file dài cho mỗi CD (chưa cắt theo bài).

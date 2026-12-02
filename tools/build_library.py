@@ -834,8 +834,30 @@ def build_level(lv, extract):
     sp = os.path.join(OUT, "sync", f"{lv['id']}.json")
     if os.path.exists(sp):
         out["sync"] = rel(sp)
+    lp = os.path.join(OUT, "lessons", f"{lv['id']}.json")
+    if os.path.exists(lp):
+        out["lessons"] = rel(lp)
     # audio sach hoc
     ca = class_audio(lv)
+    # Pre-Int: moi CD la 1 file dai -> chia doan theo khoang lang (neu da tao _nef_data/segments)
+    exp = []
+    for t in ca:
+        sp = os.path.join(OUT, "segments", f"{lv['id']}_cd{t.get('cd')}.json")
+        if t.get("start") is None and os.path.exists(sp):
+            seg = json.load(open(sp, encoding="utf-8"))["segments"]
+            for k, (a, b) in enumerate(seg, 1):
+                exp.append(dict(cd=t["cd"], n=k, title=f"CD{t['cd']} · đoạn {k} ({int(a // 60)}:{int(a % 60):02d})", src=t["src"], start=a, end=b, id=None))
+        else:
+            exp.append(t)
+    ca = exp
+    # Intermediate...: ghep so bai cho track (neu da tao _nef_data/trackids/<cap>.json: {src: "1.5"})
+    tp = os.path.join(OUT, "trackids", f"{lv['id']}.json")
+    if os.path.exists(tp):
+        tid = json.load(open(tp, encoding="utf-8"))
+        for t in ca:
+            if not t.get("id") and t["src"] in tid:
+                t["id"] = tid[t["src"]]
+                t["title"] = f"Listening {t['id']} (ước đoán)"
     out["classAudio"] = ca
     log(f"   audio sach hoc: {len(ca)} track")
     # audio sach bai tap

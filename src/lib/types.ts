@@ -51,6 +51,15 @@ export interface Level {
   testsPending?: string;
   fileCount: number;
   sync?: string; // _nef_data/sync/<level>.json (vi tri bai nghe tren trang sach)
+  lessons?: string; // _nef_data/lessons/<level>.json (bai 1A, 1B… o trang nao trong tung cuon)
+}
+
+export interface Lesson {
+  code: string | null;
+  title: string;
+  file: number | null;
+  kind: string; // lesson | pe | writing | revise
+  [role: string]: any; // sb, wb, tb, wbkey: so trang PDF
 }
 
 export interface SyncBook {

@@ -2,14 +2,28 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { fileUrl } from "../lib/data";
 import { fmtTime } from "../lib/text";
 import type { Track } from "../lib/types";
+import TranscriptPanel from "./TranscriptPanel";
 
-interface PlayerApi {
+export interface PlayerApi {
   playList: (tracks: Track[], index: number, label?: string) => void;
   playClip: (rel: string | null | undefined) => void;
   current: Track | null;
+  /** phat 1 doan [s, e] (giay, tinh theo file) roi tu dung */
+  playSegment: (s: number, e: number) => void;
+  seek: (t: number) => void;
+  pause: () => void;
+  getTime: () => number;
 }
 
-const Ctx = createContext<PlayerApi>({ playList: () => {}, playClip: () => {}, current: null });
+const Ctx = createContext<PlayerApi>({
+  playList: () => {},
+  playClip: () => {},
+  current: null,
+  playSegment: () => {},
+  seek: () => {},
+  pause: () => {},
+  getTime: () => 0,
+});
 export const usePlayer = () => useContext(Ctx);
 
 export function PlayerProvider({ root, children }: { root: string; children: React.ReactNode }) {
@@ -26,6 +40,8 @@ export function PlayerProvider({ root, children }: { root: string; children: Rea
   const [b, setB] = useState<number | null>(null);
   const [repeat, setRepeat] = useState(false);
   const [err, setErr] = useState("");
+  const [showTr, setShowTr] = useState(false);
+  const segLimit = useRef<number | null>(null);
 
   const cur = idx >= 0 ? list[idx] : null;
   const segStart = cur?.start ?? 0;
@@ -62,6 +78,11 @@ export function PlayerProvider({ root, children }: { root: string; children: Rea
     const onTime = () => {
       const now = el.currentTime;
       setT(now);
+      if (segLimit.current != null && now >= segLimit.current) {
+        segLimit.current = null;
+        el.pause();
+        return;
+      }
       if (a != null && b != null && now >= b) {
         el.currentTime = a;
         return;
@@ -72,8 +93,8 @@ export function PlayerProvider({ root, children }: { root: string; children: Rea
       }
     };
     const onMeta = () => setDur(el.duration);
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
+    const onPlay = () => ((window as any).__nefPlaying = true, setPlaying(true));
+    const onPause = () => ((window as any).__nefPlaying = false, setPlaying(false));
     const onEnd = () => (repeat ? ((el.currentTime = segStart), el.play()) : next(true));
     const onErr = () => setErr("Không phát được file này (file thiếu hoặc định dạng không hỗ trợ).");
     el.addEventListener("timeupdate", onTime);
@@ -161,6 +182,19 @@ export function PlayerProvider({ root, children }: { root: string; children: Rea
         c.play().catch(() => {});
       },
       current: cur,
+      playSegment: (s, e) => {
+        const el = audio.current;
+        clip.current.pause();
+        el.currentTime = s;
+        segLimit.current = e;
+        el.play().catch(() => {});
+      },
+      seek: (x) => {
+        segLimit.current = null;
+        audio.current.currentTime = x;
+      },
+      pause: () => audio.current.pause(),
+      getTime: () => audio.current.currentTime,
     }),
     [root, cur, rate]
   );
@@ -173,6 +207,7 @@ export function PlayerProvider({ root, children }: { root: string; children: Rea
   return (
     <Ctx.Provider value={api}>
       {children}
+      {showTr && cur && <TranscriptPanel root={root} track={cur} time={t} onClose={() => setShowTr(false)} />}
       <div className={"player" + (cur ? "" : " player-empty")}>
         {cur ? (
           <>
@@ -209,6 +244,9 @@ export function PlayerProvider({ root, children }: { root: string; children: Rea
               </button>
               <button className={"chip" + (repeat ? " on" : "")} onClick={() => setRepeat(!repeat)} title="Lặp lại bài này">
                 🔁
+              </button>
+              <button className={"chip" + (showTr ? " on" : "")} onClick={() => setShowTr(!showTr)} title="Phụ đề · chép chính tả · nói đuổi">
+                📝 Phụ đề
               </button>
               <select value={rate} onChange={(e) => setRate(Number(e.target.value))} title="Tốc độ">
                 {[0.5, 0.6, 0.75, 0.85, 1, 1.1, 1.25, 1.5].map((r) => (

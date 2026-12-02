@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
-import type { Book, Level, SyncData, TestItem, Track } from "../lib/types";
+import type { Book, Lesson, Level, SyncData, TestItem, Track } from "../lib/types";
 import PdfView, { Marker } from "../components/PdfView";
 import { usePlayer } from "../components/Player";
 import { setTranslateContext } from "../components/Translator";
-import { kDone, kFilePage, kLast, kPage, kScore, Score, store, usePersist } from "../lib/store";
+import { kDone, kFilePage, kLast, kLessonDone, kPage, kScore, Score, store, usePersist } from "../lib/store";
 import { loadJson, openExternal } from "../lib/data";
 import Practice, { ExSel, EX_LABEL, ExerciseBody, exKey, exTitle, useExercises } from "./Practice";
 import { toast } from "../components/Toast";
@@ -39,6 +39,26 @@ export function useSync(root: string, level: Level) {
   return sync;
 }
 
+export function useLessons(root: string, level: Level) {
+  const [ls, setLs] = useState<Lesson[] | null>(null);
+  useEffect(() => {
+    setLs(null);
+    if (level.lessons) loadJson<{ lessons: Lesson[] }>(root, level.lessons).then((j) => setLs(j?.lessons || []));
+    else setLs([]);
+  }, [root, level]);
+  return ls || [];
+}
+
+/** Bai hoc dang xem: bai cuoi cung co trang bat dau <= trang hien tai cua cuon nay. */
+function lessonAt(lessons: Lesson[], role: string, page: number): Lesson | null {
+  let best: Lesson | null = null;
+  for (const l of lessons) {
+    const p = l[role];
+    if (typeof p === "number" && p <= page && (!best || p >= best[role])) best = l;
+  }
+  return best;
+}
+
 export type UserSync = Record<string, { page: number; x: number; y: number } | null>;
 export const kUserSync = (level: string, role = "sb") => (role === "sb" ? `usersync.${level}` : `usersync.${level}.${role}`);
 
@@ -64,12 +84,13 @@ function markersFor(sync: SyncData | null, role: string, level: Level, user?: Us
   return [...auto, ...mine];
 }
 
-export default function LevelView({ root, level, initialFile, onBack, onWords }: {
+export default function LevelView({ root, level, initialFile, onBack, onWords, onSearch }: {
   root: string;
   level: Level;
   initialFile?: number | null;
   onBack: () => void;
   onWords: () => void;
+  onSearch: () => void;
 }) {
   const [tab, setTab] = usePersist<Tab>(`tab.${level.id}`, "files");
   const [file, setFile] = useState<number | null>(initialFile ?? null);
@@ -110,6 +131,7 @@ export default function LevelView({ root, level, initialFile, onBack, onWords }:
             <button key={id} className={"tab" + (tab === id ? " on" : "")} onClick={() => setTab(id)}>{label}</button>
           ))}
         </nav>
+        <button className="btn ghost small" onClick={onSearch} title="Tìm trong toàn bộ sách">🔍</button>
         <button className="btn ghost small" onClick={onWords} title="Sổ từ vựng đã lưu">⭐ Sổ từ</button>
       </header>
       <div className="level-body">
@@ -161,7 +183,7 @@ function FileGrid({ level, done, onOpen }: { level: Level; done: Record<string, 
 }
 
 // ---------------------------------------------------------------- 1 File
-type Side = "listen" | "practice" | "tests";
+type Side = "lessons" | "listen" | "practice" | "tests";
 
 function FileView({ root, level, sync, file, setFile }: {
   root: string;
@@ -184,6 +206,25 @@ function FileView({ root, level, sync, file, setFile }: {
   const { ex } = useExercises(root, level);
   const [testDoc, setTestDoc] = useState<TestItem | null>(null);
   const [inlineEx, setInlineEx] = useState<ExSel | null>(null);
+  const lessons = useLessons(root, level);
+  const [lessonDone, setLessonDone] = usePersist<Record<string, boolean>>(kLessonDone(level.id), {});
+  const [comp, setComp] = usePersist<string>(`companion.${level.id}`, "");
+  const compBook = books.find((b) => b.role === comp && b.role !== book?.role) || null;
+  const [compPage, setCompPage] = usePersist<number>(kPage(level.id, compBook?.role || "none"), 1);
+  const [compJump, setCompJump] = useState(0);
+  const [compFollow, setCompFollow] = usePersist<boolean>("compFollow", true);
+  const [sideHidden, setSideHidden] = usePersist<boolean>("sideHidden", false);
+  const curLesson = book ? lessonAt(lessons, book.role, page) : null;
+  const fileLessons = lessons.filter((l) => l.file === file);
+  useEffect(() => {
+    if (!compBook || !compFollow || !curLesson) return;
+    const p = curLesson[compBook.role];
+    if (typeof p === "number") {
+      setCompPage(p);
+      setCompJump((j) => j + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curLesson?.title, curLesson?.sb, compBook?.role]);
 
   const [userSync, setUserSync] = usePersist<UserSync>(kUserSync(level.id), {});
   const [wbSync, setWbSync] = usePersist<UserSync>(kUserSync(level.id, "wb"), {});
@@ -194,7 +235,11 @@ function FileView({ root, level, sync, file, setFile }: {
   const wbMk = useMemo(() => wbMarkers(level, wbSync), [level, wbSync]);
   const markers = book?.role === "sb" ? sbMarkers : isWB ? wbMk : [];
   const markerById = useMemo(() => Object.fromEntries(sbMarkers.map((m) => [m.id, m])), [sbMarkers]);
-  const fileStart = filePages[String(file)] || (book?.role === "sb" ? sync?.sb?.fileStart?.[String(file)] : undefined);
+  const lessonStart = (() => {
+    const ps = lessons.filter((l) => l.file === file && typeof l[book?.role || ""] === "number").map((l) => l[book!.role] as number);
+    return ps.length ? Math.min(...ps) : undefined;
+  })();
+  const fileStart = filePages[String(file)] || (book?.role === "sb" ? sync?.sb?.fileStart?.[String(file)] : undefined) || lessonStart;
 
   const goPage = (p: number) => {
     setPage(p);
@@ -268,8 +313,8 @@ function FileView({ root, level, sync, file, setFile }: {
   const isDone = !!done[`file-${file}`];
 
   return (
-    <div className={"split file-split" + (inlineEx ? " ex-open" : "")}>
-      <section className="main-pane">
+    <div className={"split file-split" + (inlineEx ? " ex-open" : "") + (sideHidden ? " side-hidden" : "")}>
+      <section className={"main-pane" + (compBook && !testDoc ? " dual" : "")}>
         {testDoc ? (
           <PdfView
             root={root}
@@ -332,13 +377,51 @@ function FileView({ root, level, sync, file, setFile }: {
                 {fileStart && fileStart !== page && (
                   <button className="chip slim" onClick={() => goPage(fileStart)} title="Về trang đầu File">⤒ Về đầu File</button>
                 )}
+                <select
+                  className={compBook ? "on-sel" : ""}
+                  value={compBook?.role || ""}
+                  onChange={(e) => setComp(e.target.value)}
+                  title="Mở thêm 1 cuốn bên cạnh (vd Teacher's Book để xem đáp án)"
+                >
+                  <option value="">◫ Xem kèm…</option>
+                  {books.filter((b) => b.role !== book.role).map((b) => (
+                    <option key={b.role} value={b.role}>◫ {ROLE_SHORT[b.role] || b.label}</option>
+                  ))}
+                </select>
               </>
             }
           />
         ) : (
           <div className="empty">Cấp độ này chưa có sách PDF.</div>
         )}
+        {compBook && !testDoc && (
+          <PdfView
+            root={root}
+            src={compBook.src}
+            ocr={compBook.ocr}
+            page={compPage}
+            jump={compJump}
+            onPage={setCompPage}
+            markers={compBook.role === "wb" ? wbMk : []}
+            activeMarker={current?.id}
+            onMarker={playId}
+            toolbarExtra={
+              <>
+                <b className="small">{ROLE_SHORT[compBook.role] || compBook.label}</b>
+                {lessons.length > 0 && (
+                  <label className="toggle small" title="Tự lật tới đúng bài đang học ở cuốn bên trái">
+                    <input type="checkbox" checked={compFollow} onChange={(e) => setCompFollow(e.target.checked)} /> Tự khớp bài
+                  </label>
+                )}
+                <button className="icon small" onClick={() => setComp("")} title="Đóng cuốn này">✕</button>
+              </>
+            }
+          />
+        )}
       </section>
+      {sideHidden && (
+        <button className="side-show" onClick={() => setSideHidden(false)} title="Hiện cột bên phải">⇤</button>
+      )}
 
       <aside className="side right">
         <div className="filenav">
@@ -347,7 +430,13 @@ function FileView({ root, level, sync, file, setFile }: {
           <button className="icon" disabled={file >= level.fileCount} onClick={() => setFile(file + 1)} title="File sau">›</button>
           <span style={{ flex: 1 }} />
           <button className="btn ghost small" onClick={() => setFile(null)}>☰ Tất cả File</button>
+          <button className="icon small" onClick={() => setSideHidden(true)} title="Ẩn cột này để sách rộng hơn">⇥</button>
         </div>
+        {curLesson && (
+          <div className="cur-lesson">
+            Đang ở: <b>{curLesson.code ? curLesson.code + " · " : ""}{curLesson.title}</b>
+          </div>
+        )}
 
         {inlineEx && ex ? (
           <div className="side-ex">
@@ -359,11 +448,39 @@ function FileView({ root, level, sync, file, setFile }: {
           </div>
         ) : (
           <>
-            <div className="seg">
+            <div className="seg four">
+              <button className={side === "lessons" ? "on" : ""} onClick={() => setSide("lessons")}>📋 Bài <span className="badge">{fileLessons.length}</span></button>
               <button className={side === "listen" ? "on" : ""} onClick={() => setSide("listen")}>🎧 Nghe <span className="badge">{isWB ? wbTracks.length : tracks.length}</span></button>
               <button className={side === "practice" ? "on" : ""} onClick={() => setSide("practice")}>✍️ Bài tập <span className="badge">{exItems.length}</span></button>
               <button className={side === "tests" ? "on" : ""} onClick={() => setSide("tests")}>📝 Đề <span className="badge">{testItems.length}</span></button>
             </div>
+
+            {side === "lessons" && (
+              <div className="side-body">
+                {fileLessons.length ? (
+                  fileLessons.map((l, i) => {
+                    const key = l.code || l.title;
+                    const p = book ? l[book.role] : undefined;
+                    const isCur = curLesson === l;
+                    return (
+                      <div key={i} className={"lesson-row" + (isCur ? " cur" : "") + (lessonDone[key] ? " done" : "")}>
+                        <input type="checkbox" checked={!!lessonDone[key]} onChange={(e) => setLessonDone({ ...lessonDone, [key]: e.target.checked })} title="Đánh dấu đã học xong bài này" />
+                        <button className="lr-main" disabled={typeof p !== "number"} onClick={() => typeof p === "number" && goPage(p)}>
+                          <span className="lr-code">{l.code || (l.kind === "lesson" ? "•" : "")}</span>
+                          <span className="ellipsis">{l.title}</span>
+                        </button>
+                        {typeof p === "number" && <span className="badge">tr.{p}</span>}
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="muted small pad-s">
+                    {lessons.length ? "Chưa xác định được các bài của File này." : "Cấp độ này chưa có bản đồ bài học."} Dùng 📌 Đầu File và tick File đã học bên dưới.
+                  </div>
+                )}
+                {fileLessons.length > 0 && <p className="muted small pad-s">Bấm tên bài để lật tới trang đó. Tick ô khi học xong. Danh sách bài được nhận dạng tự động nên có thể thiếu/sai vài bài.</p>}
+              </div>
+            )}
 
             {side === "listen" && isWB && (
               <WbListen
@@ -694,13 +811,43 @@ function ListenTab({ level, sync }: { level: Level; sync: SyncData | null }) {
 }
 
 // ---------------------------------------------------------------- De kiem tra
+interface TestScore {
+  score: number;
+  max: number;
+  at: number;
+  mins: number;
+}
+function findAnswers(t: Level["tests"], it: TestItem): TestItem | null {
+  if (!t) return null;
+  const g = t.groups.find((x) => x.items.includes(it));
+  const pool = g ? g.items : t.groups.flatMap((x) => x.items);
+  const ans = pool.filter((x) => x.kind === "answers" && x.file === it.file);
+  return ans.find((x) => x.ext === "pdf" && (!x.version || x.version === it.version)) || ans.find((x) => x.ext === "pdf") || ans[0] || null;
+}
+
 function TestsTab({ root, level }: { root: string; level: Level }) {
   const { playList, current } = usePlayer();
   const t = level.tests;
   const [sel, setSel] = useState<TestItem | null>(null);
   const [page, setPage] = useState(1);
   const [gid, setGid] = useState<string>(t?.groups[0]?.id || "");
-  useEffect(() => setPage(1), [sel]);
+  const [scores, setScores] = usePersist<Record<string, TestScore[]>>("testscores", {});
+  const [start, setStart] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [ans, setAns] = useState<TestItem | null>(null);
+  const [ansPage, setAnsPage] = useState(1);
+  const [form, setForm] = useState<{ s: string; m: string } | null>(null);
+  useEffect(() => {
+    setPage(1);
+    setStart(null);
+    setAns(null);
+    setForm(null);
+  }, [sel]);
+  useEffect(() => {
+    if (!start) return;
+    const i = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(i);
+  }, [start]);
   useEffect(() => {
     if (sel) setTranslateContext(`${level.name} · ${sel.name}`);
   }, [sel, level.name]);
@@ -719,6 +866,29 @@ function TestsTab({ root, level }: { root: string; level: Level }) {
     );
   }
   const g = t.groups.find((x) => x.id === gid) || t.groups[0];
+  const secs = start ? Math.floor((now - start) / 1000) : 0;
+  const submit = () => {
+    const a = sel && findAnswers(t, sel);
+    if (a && a.ext !== "pdf") openExternal(root, a.src);
+    setAns(a && a.ext === "pdf" ? a : null);
+    setForm({ s: "", m: "" });
+  };
+  const saveScore = () => {
+    if (!sel || !form) return;
+    const sc = parseFloat(form.s);
+    const mx = parseFloat(form.m);
+    if (!(mx > 0) || isNaN(sc)) return toast("Nhập điểm và tổng điểm");
+    const list = [...(scores[sel.src] || []), { score: sc, max: mx, at: Date.now(), mins: Math.round(secs / 60) }];
+    setScores({ ...scores, [sel.src]: list });
+    setStart(null);
+    setForm(null);
+    toast(`Đã lưu: ${sc}/${mx}`);
+  };
+  const best = (src: string) => {
+    const l = scores[src];
+    if (!l?.length) return null;
+    return l.reduce((a, b) => (b.score / b.max > a.score / a.max ? b : a));
+  };
   return (
     <div className="split three">
       <aside className="side">
@@ -740,15 +910,59 @@ function TestsTab({ root, level }: { root: string; level: Level }) {
         )}
       </aside>
       <aside className="side mid">
-        {g.items.map((it) => (
-          <button key={it.src} className={"side-item" + (sel?.src === it.src ? " active" : "")} onClick={() => (it.ext === "pdf" ? setSel(it) : openExternal(root, it.src))}>
-            <span className="ellipsis">{testLabel(it)}</span>
-            {it.ext !== "pdf" && <span className="badge">Word ↗</span>}
-          </button>
-        ))}
+        {g.items.map((it) => {
+          const b = best(it.src);
+          return (
+            <button key={it.src} className={"side-item" + (sel?.src === it.src ? " active" : "")} onClick={() => (it.ext === "pdf" ? setSel(it) : openExternal(root, it.src))}>
+              <span className="ellipsis">{testLabel(it)}</span>
+              {b && <span className={"badge" + (b.score / b.max >= 0.8 ? " good" : "")}>{b.score}/{b.max}</span>}
+              {it.ext !== "pdf" && <span className="badge">Word ↗</span>}
+            </button>
+          );
+        })}
       </aside>
-      <section className="main-pane">
-        {sel ? <PdfView root={root} src={sel.src} page={page} onPage={setPage} /> : <div className="empty">Chọn một đề để xem. Có thể gõ đáp án trực tiếp lên đề bằng công cụ 𝐓 Gõ chữ.</div>}
+      <section className={"main-pane" + (ans ? " dual" : "")}>
+        {sel ? (
+          <>
+            <PdfView
+              root={root}
+              src={sel.src}
+              page={page}
+              onPage={setPage}
+              toolbarExtra={
+                sel.kind === "test" ? (
+                  start == null && !form ? (
+                    <button className="chip slim on" onClick={() => setStart(Date.now())} title="Bấm giờ, làm bài trực tiếp trên đề bằng Gõ chữ / Bút">⏱ Bắt đầu làm bài</button>
+                  ) : (
+                    <>
+                      <span className="timer">⏱ {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
+                      {!form && <button className="chip slim on" onClick={submit}>✅ Nộp bài · xem đáp án</button>}
+                    </>
+                  )
+                ) : undefined
+              }
+            />
+            {ans && (
+              <PdfView root={root} src={ans.src} page={ansPage} onPage={setAnsPage} toolbarExtra={<b className="small">Đáp án</b>} />
+            )}
+          </>
+        ) : (
+          <div className="empty">
+            <p>Chọn một đề để xem.</p>
+            <p className="muted">Bấm ⏱ Bắt đầu làm bài → làm trực tiếp trên đề (nháy đúp để gõ, giữ chuột để tích) → Nộp bài để mở đáp án bên cạnh và lưu điểm.</p>
+          </div>
+        )}
+        {form && (
+          <div className="score-form">
+            <b>Tự chấm điểm</b>
+            <input value={form.s} onChange={(e) => setForm({ ...form, s: e.target.value })} placeholder="Điểm" autoFocus />
+            <span>/</span>
+            <input value={form.m} onChange={(e) => setForm({ ...form, m: e.target.value })} placeholder="Tổng" />
+            <button className="btn primary small" onClick={saveScore}>Lưu</button>
+            <button className="btn small" onClick={() => setForm(null)}>Bỏ qua</button>
+            {!ans && <span className="muted small">Đáp án dạng Word đã được mở bằng Word.</span>}
+          </div>
+        )}
       </section>
     </div>
   );

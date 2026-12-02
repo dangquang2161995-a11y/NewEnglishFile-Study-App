@@ -289,19 +289,19 @@ export default function PdfView({ root, src, ocr, page, jump, onPage, markers, a
         </div>
         <div className="grp tools">
           <button className={"tool" + (tool === "select" ? " on" : "")} onClick={() => setTool("select")} title="Chọn: bôi đen chữ để dịch · nháy đúp để gõ chữ · giữ chuột 0,5s rồi kéo để vẽ">
-            🖱 Chọn
+            🖱 <span className="tl">Chọn</span>
           </button>
           <button className={"tool" + (tool === "pen" ? " on" : "")} onClick={() => setTool(tool === "pen" ? "select" : "pen")} title="Bút vẽ: kéo chuột để vẽ, tích ô, khoanh đáp án">
-            ✏️ Bút
+            ✏️ <span className="tl">Bút</span>
           </button>
           <button className={"tool" + (tool === "text" ? " on" : "")} onClick={() => setTool(tool === "text" ? "select" : "text")} title="Bấm vào chỗ bất kỳ trên trang để gõ chữ (hoặc nháy đúp ở chế độ Chọn)">
-            𝐓 Gõ chữ
+            𝐓 <span className="tl">Gõ chữ</span>
           </button>
           <button className={"tool" + (tool === "hl" ? " on" : "")} onClick={() => setTool(tool === "hl" ? "select" : "hl")} title="Kéo chuột để tô vùng">
-            🖍 Tô
+            🖍 <span className="tl">Tô</span>
           </button>
           <button className={"tool" + (tool === "erase" ? " on" : "")} onClick={() => setTool(tool === "erase" ? "select" : "erase")} title="Tẩy: bấm hoặc kéo qua nét vẽ / chữ / vùng tô để xoá">
-            🧽 Tẩy
+            🧽 <span className="tl">Tẩy</span>
           </button>
           {tool !== "erase" && (
             <span className="swatches">
@@ -322,8 +322,8 @@ export default function PdfView({ root, src, ocr, page, jump, onPage, markers, a
         </div>
         {toolbarExtra && <div className="grp">{toolbarExtra}</div>}
         <span style={{ flex: 1 }} />
-        <button className="chip slim" onClick={() => setGuide(true)} title="Hướng dẫn dùng phần sách">❓ Hướng dẫn</button>
-        <button className="chip slim" onClick={() => openExternal(root, src)} title="Mở bằng app đọc PDF của máy">Mở ngoài ↗</button>
+        <button className="chip slim" onClick={() => setGuide(true)} title="Hướng dẫn dùng phần sách">❓ <span className="tl">Hướng dẫn</span></button>
+        <button className="chip slim" onClick={() => openExternal(root, src)} title="Mở bằng app đọc PDF của máy"><span className="tl">Mở ngoài </span>↗</button>
       </div>
       {guide && <Guide onClose={() => (setGuide(false), store.write("guide.seen", true))} />}
       {placing && <div className="pdf-hint place">📍 Bấm vào chỗ có số bài <b>{placing}</b> trên trang để gắn nút nghe. Esc để huỷ.</div>}

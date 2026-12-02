@@ -48,8 +48,9 @@ export function splitBrackets(s: string): string[] {
 export function wordDiff(expected: string, typed: string) {
   const tok = (x: string) => x.split(/\s+/).filter(Boolean);
   const e = tok(expected);
-  const t = tok(typed).map(norm);
-  const en = e.map(norm);
+  const key = (x: string) => norm(x).replace(/['’]/g, "");
+  const t = tok(typed).map(key);
+  const en = e.map(key);
   // LCS de danh dau tu dung
   const n = en.length;
   const m = t.length;
