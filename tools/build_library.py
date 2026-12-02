@@ -597,6 +597,50 @@ def collect_tests(docs_dir, audio_dir):
     return dict(groups=groups, audio=audio)
 
 
+def _ranges_of(items):
+    rs = []
+    for it in items:
+        m = re.search(r"(\d{1,2})\s*[-_]\s*(\d{1,2})", it["name"])
+        if m:
+            r = (int(m.group(1)), int(m.group(2)))
+            if r not in rs:
+                rs.append(r)
+    return sorted(rs)
+
+
+def label_test_audio(tests):
+    """Gan moi track de kiem tra voi bai test: [Intro] + File x (L1,L2) + Progress (L1,L2) + End (L1,L2).
+    Thu tu nay dung cho moi trinh do (Beginner co ten file xac nhan)."""
+    aud = tests.get("audio") or []
+    g = {x["id"]: x["items"] for x in tests["groups"]}
+    files = sorted({i["file"] for i in g.get("file", []) if i["file"]})
+    prog = _ranges_of(g.get("progress", []))
+    seq = []
+    for f in files:
+        seq += [dict(kind="file", file=f, part=1), dict(kind="file", file=f, part=2)]
+    for a, b in prog:
+        seq += [dict(kind="progress", range=f"{a}-{b}", part=1), dict(kind="progress", range=f"{a}-{b}", part=2)]
+    seq += [dict(kind="end", part=1), dict(kind="end", part=2)]
+    intro = len(aud) == len(seq) + 1
+    if not (intro or len(aud) == len(seq)):
+        log(f"   ! track de ({len(aud)}) khong khop cau truc ({len(seq)}) -> giu ten goc")
+        return
+    named = [a for a in aud]
+    if intro:
+        named[0]["test"] = dict(kind="intro")
+        named[0]["title"] = "Giới thiệu"
+        named = named[1:]
+    for a, t in zip(named, seq):
+        a["test"] = t
+        if t["kind"] == "file":
+            a["title"] = f"File {t['file']} test · Listening {t['part']}"
+        elif t["kind"] == "progress":
+            a["title"] = f"Progress test Files {t['range']} · Listening {t['part']}"
+        else:
+            a["title"] = f"End-of-course test · Listening {t['part']}"
+    log(f"   de: da khop {len(named)} track nghe voi bai kiem tra")
+
+
 # ---------------------------------------------------------------- giai nen NRG
 def nrg_tracks(m):
     tag = m[-12:-8]
@@ -894,6 +938,8 @@ def build_level(lv, extract):
         if not tests and os.path.exists(nrg):
             out["testsPending"] = rel(nrg)
             log("   de: con trong file .nrg (chay lai voi --extract)")
+    if tests:
+        label_test_audio(tests)
     out["tests"] = tests
     # wma -> mp3 (WebView khong phat duoc wma)
     if tests:

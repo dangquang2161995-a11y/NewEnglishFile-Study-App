@@ -15,6 +15,7 @@ export interface Track {
   start?: number | null;
   end?: number | null;
   id?: string | null; // so bai nghe trong sach, vd "1.12"
+  test?: { kind: "intro" | "file" | "progress" | "end"; file?: number; range?: string; part?: number };
 }
 
 export interface TestItem {

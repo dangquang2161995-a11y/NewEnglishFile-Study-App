@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import type { Book, Lesson, Level, SyncData, TestItem, Track } from "../lib/types";
+import type { Book, Lesson, Level, SyncData, TestItem, Tests, Track } from "../lib/types";
 import PdfView, { Marker } from "../components/PdfView";
 import { usePlayer } from "../components/Player";
 import { setTranslateContext } from "../components/Translator";
@@ -601,7 +601,21 @@ function FileView({ root, level, sync, file, setFile }: {
                 ) : (
                   <div className="muted small pad-s">Không có đề riêng cho File này. Xem tab 📝 Đề kiểm tra.</div>
                 )}
-                {level.tests?.audio.length ? <p className="muted small pad-s">Audio phần nghe của đề ở tab 📝 Đề kiểm tra.</p> : null}
+                {(() => {
+                  const ta = level.tests?.audio || [];
+                  const mine = ta.map((a, i) => [a, i] as const).filter(([a]) => a.test?.kind === "file" && a.test.file === file);
+                  if (!mine.length) return ta.length ? <p className="muted small pad-s">Audio phần nghe của đề ở tab 📝 Đề kiểm tra.</p> : null;
+                  return (
+                    <div className="side-group">
+                      <div className="side-h">🎧 Nghe của đề File {file}</div>
+                      {mine.map(([a, i]) => (
+                        <button key={i} className={"side-item" + (current === a ? " active" : "")} onClick={() => playList(ta, i, `${level.name} · Đề File ${file}`)}>
+                          <span className="ellipsis">{current === a ? "🔊 " : "▶ "}{a.title}</span>
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -825,6 +839,23 @@ function findAnswers(t: Level["tests"], it: TestItem): TestItem | null {
   return ans.find((x) => x.ext === "pdf" && (!x.version || x.version === it.version)) || ans.find((x) => x.ext === "pdf") || ans[0] || null;
 }
 
+/** Tim cac track nghe dung cho mot de (File test / Progress / End-of-course). */
+export function testAudioFor(t: Tests, it: TestItem | null): number[] {
+  if (!it) return [];
+  const low = it.name.toLowerCase();
+  const gid = t.groups.find((g) => g.items.includes(it))?.id;
+  const rm = low.match(/(\d{1,2})\s*[-_]\s*(\d{1,2})/);
+  const idx: number[] = [];
+  t.audio.forEach((a, i) => {
+    const x = a.test;
+    if (!x) return;
+    if (gid === "file" && x.kind === "file" && x.file === it.file) idx.push(i);
+    else if (gid === "progress" && x.kind === "progress" && rm && x.range === `${+rm[1]}-${+rm[2]}`) idx.push(i);
+    else if (gid === "end" && x.kind === "end") idx.push(i);
+  });
+  return idx;
+}
+
 function TestsTab({ root, level }: { root: string; level: Level }) {
   const { playList, current } = usePlayer();
   const t = level.tests;
@@ -866,6 +897,7 @@ function TestsTab({ root, level }: { root: string; level: Level }) {
     );
   }
   const g = t.groups.find((x) => x.id === gid) || t.groups[0];
+  const selAudio = testAudioFor(t, sel);
   const secs = start ? Math.floor((now - start) / 1000) : 0;
   const submit = () => {
     const a = sel && findAnswers(t, sel);
@@ -902,7 +934,7 @@ function TestsTab({ root, level }: { root: string; level: Level }) {
           <div className="side-group">
             <div className="side-h">🎧 Audio đề ({t.audio.length})</div>
             {t.audio.map((a, i) => (
-              <button key={i} className={"side-item" + (current === a ? " active" : "")} onClick={() => playList(t.audio, i, `${level.name} · Đề kiểm tra`)}>
+              <button key={i} className={"side-item" + (current === a ? " active" : "") + (selAudio.includes(i) ? " hint" : "")} onClick={() => playList(t.audio, i, `${level.name} · Đề kiểm tra`)}>
                 <span className="ellipsis">{current === a ? "🔊 " : ""}{a.title}</span>
               </button>
             ))}
@@ -930,15 +962,26 @@ function TestsTab({ root, level }: { root: string; level: Level }) {
               page={page}
               onPage={setPage}
               toolbarExtra={
-                sel.kind === "test" ? (
-                  start == null && !form ? (
+                sel.kind === "test" || selAudio.length ? (
+                  <>
+                  {selAudio.length > 0 && (
+                    <span className="test-audio">
+                      {selAudio.map((i) => (
+                        <button key={i} className={"chip slim" + (current === t.audio[i] ? " on" : "")} title={t.audio[i].title} onClick={() => playList(t.audio, i, `${level.name} · ${testLabel(sel)}`)}>
+                          {current === t.audio[i] ? "🔊" : "▶"} Listening {t.audio[i].test?.part}
+                        </button>
+                      ))}
+                    </span>
+                  )}
+                  {sel.kind !== "test" ? null : start == null && !form ? (
                     <button className="chip slim on" onClick={() => setStart(Date.now())} title="Bấm giờ, làm bài trực tiếp trên đề bằng Gõ chữ / Bút">⏱ Bắt đầu làm bài</button>
                   ) : (
                     <>
                       <span className="timer">⏱ {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}</span>
                       {!form && <button className="chip slim on" onClick={submit}>✅ Nộp bài · xem đáp án</button>}
                     </>
-                  )
+                  )}
+                  </>
                 ) : undefined
               }
             />

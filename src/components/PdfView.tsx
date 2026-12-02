@@ -57,6 +57,7 @@ export interface Marker {
   x: number | null;
   y: number | null;
   approx?: boolean;
+  guess?: boolean;
   user?: boolean;
   label?: string;
 }
@@ -656,7 +657,7 @@ function PageView(props: {
         .map((m) => (
           <button
             key={m.id}
-            className={"mk" + (props.activeMarker === m.id ? " on" : "") + (m.user ? " user" : "")}
+            className={"mk" + (props.activeMarker === m.id ? " on" : "") + (m.user ? " user" : "") + (m.guess ? " guess" : "")}
             style={{ left: Math.max(0, (m.x as number) * w - 2), top: Math.max(0, (m.y as number) * h - 2) }}
             onMouseDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
@@ -670,6 +671,27 @@ function PageView(props: {
             ▶ {m.label || m.id}
           </button>
         ))}
+      {(() => {
+        const rest = props.markers.filter((m) => m.x == null || m.y == null || m.approx);
+        if (!rest.length) return null;
+        return (
+          <div className="mk-stack" onMouseDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} title="Bài nghe thuộc trang này nhưng chưa xác định vị trí chính xác. Bấm để nghe; dùng 📍 để gắn đúng chỗ.">
+            {rest.map((m) => (
+              <button
+                key={m.id}
+                className={"mk side" + (props.activeMarker === m.id ? " on" : "")}
+                onClick={() => props.onMarker?.(m.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  props.onMarkerMenu?.(m);
+                }}
+              >
+                ▶ {m.label || m.id}
+              </button>
+            ))}
+          </div>
+        );
+      })()}
       {drag && (
         <div
           className="ann hl drawing"
