@@ -49,7 +49,10 @@ export default function Words({ onBack }: { onBack: () => void }) {
               return (
                 <div key={w.id} className="wordrow" onClick={() => setShown({ ...shown, [w.id]: !reveal })}>
                   <button className="icon small" onClick={(e) => (e.stopPropagation(), speak(w.en))} title="Nghe">🔊</button>
-                  <div className="w-en">{hide === "en" && !reveal ? <span className="blur">••••••</span> : w.en}</div>
+                  <div className="w-en">
+                    {hide === "en" && !reveal ? <span className="blur">••••••</span> : w.en}
+                    {w.ipa && (hide !== "en" || reveal) && <span className="muted small"> {w.ipa}</span>}
+                  </div>
                   <div className="w-vi">{hide === "vi" && !reveal ? <span className="blur">bấm để xem nghĩa</span> : w.vi}</div>
                   <div className="w-where muted small">{w.where}</div>
                   <button

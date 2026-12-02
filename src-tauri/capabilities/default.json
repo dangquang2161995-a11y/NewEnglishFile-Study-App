@@ -27,6 +27,12 @@
         },
         {
           "url": "https://api.mymemory.translated.net/*"
+        },
+        {
+          "url": "https://api.dictionaryapi.dev/*"
+        },
+        {
+          "url": "https://api.languagetool.org/*"
         }
       ]
     }

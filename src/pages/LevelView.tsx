@@ -40,7 +40,18 @@ export function useSync(root: string, level: Level) {
 }
 
 export type UserSync = Record<string, { page: number; x: number; y: number } | null>;
-export const kUserSync = (level: string) => `usersync.${level}`;
+export const kUserSync = (level: string, role = "sb") => (role === "sb" ? `usersync.${level}` : `usersync.${level}.${role}`);
+
+/** Audio Workbook co id gia "W1".."Wn" de gan vao trang sach bai tap. */
+export function wbTracksOf(level: Level): Track[] {
+  return level.wbAudio.map((t, i) => ({ ...t, id: "W" + (i + 1), title: `Workbook · track ${i + 1}` }));
+}
+function wbMarkers(level: Level, user: UserSync): Marker[] {
+  const n = level.wbAudio.length;
+  return Object.entries(user)
+    .filter(([id, v]) => v && /^W\d+$/.test(id) && parseInt(id.slice(1)) <= n)
+    .map(([id, v]) => ({ id, page: v!.page, x: v!.x, y: v!.y, user: true, label: "WB " + id.slice(1) }));
+}
 
 /** Danh sach marker (vi tri bai nghe) cua 1 cuon sach: tu dong + nguoi dung tu gan. */
 function markersFor(sync: SyncData | null, role: string, level: Level, user?: UserSync): Marker[] {
@@ -175,9 +186,13 @@ function FileView({ root, level, sync, file, setFile }: {
   const [inlineEx, setInlineEx] = useState<ExSel | null>(null);
 
   const [userSync, setUserSync] = usePersist<UserSync>(kUserSync(level.id), {});
+  const [wbSync, setWbSync] = usePersist<UserSync>(kUserSync(level.id, "wb"), {});
   const [placing, setPlacing] = useState<string | null>(null);
+  const isWB = book?.role === "wb" || book?.role === "wbkey";
+  const wbTracks = useMemo(() => wbTracksOf(level), [level]);
   const sbMarkers = useMemo(() => markersFor(sync, "sb", level, userSync), [sync, level, userSync]);
-  const markers = book?.role === "sb" ? sbMarkers : markersFor(sync, book?.role || "", level);
+  const wbMk = useMemo(() => wbMarkers(level, wbSync), [level, wbSync]);
+  const markers = book?.role === "sb" ? sbMarkers : isWB ? wbMk : [];
   const markerById = useMemo(() => Object.fromEntries(sbMarkers.map((m) => [m.id, m])), [sbMarkers]);
   const fileStart = filePages[String(file)] || (book?.role === "sb" ? sync?.sb?.fileStart?.[String(file)] : undefined);
 
@@ -185,6 +200,8 @@ function FileView({ root, level, sync, file, setFile }: {
     setPage(p);
     setJump((j) => j + 1);
   };
+
+  useEffect(() => setPlacing(null), [book?.role]);
 
   // doi File / doi sach -> nhay toi trang dau File
   useEffect(() => {
@@ -206,9 +223,10 @@ function FileView({ root, level, sync, file, setFile }: {
 
   // sach chay theo audio
   useEffect(() => {
-    if (!follow || !current?.id || testDoc) return;
-    const m = markerById[current.id];
-    if (!m || book?.role !== "sb") return;
+    if (!follow || !current?.id || testDoc || placing) return;
+    const m = current.id.startsWith("W") ? wbMk.find((x) => x.id === current.id) : markerById[current.id];
+    if (!m) return;
+    if (current.id.startsWith("W") ? !isWB : book?.role !== "sb") return;
     if (m.page !== page) goPage(m.page);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
@@ -223,6 +241,11 @@ function FileView({ root, level, sync, file, setFile }: {
     }
   };
   const playId = (id: string) => {
+    if (id.startsWith("W")) {
+      const i = wbTracks.findIndex((x) => x.id === id);
+      if (i >= 0) playList(wbTracks, i, `${level.name} · Workbook`);
+      return;
+    }
     const t = allTracks.find((x) => x.id === id);
     if (t) {
       const list = allTracks.filter((x) => fileOfTrack(x) === fileOfTrack(t));
@@ -266,17 +289,27 @@ function FileView({ root, level, sync, file, setFile }: {
             markers={markers}
             activeMarker={current?.id}
             onMarker={playId}
-            placing={book.role === "sb" ? placing : null}
+            placing={book.role === "sb" || isWB ? placing : null}
             onPlace={(p, x, y) => {
               if (p > 0 && placing) {
-                setUserSync({ ...userSync, [placing]: { page: p, x, y } });
-                toast(`Đã gắn bài ${placing} vào trang ${p}`);
+                const isW = placing.startsWith("W");
+                if (isW) setWbSync({ ...wbSync, [placing]: { page: p, x, y } });
+                else setUserSync({ ...userSync, [placing]: { page: p, x, y } });
+                // gan lien tiep: tu chuyen sang bai ke tiep chua co vi tri
+                const list = isW ? wbTracks : tracks;
+                const done = new Set([...(isW ? wbMk : sbMarkers).filter((m) => !m.approx).map((m) => m.id), placing]);
+                const idx = list.findIndex((t) => t.id === placing);
+                const nxt = list.slice(idx + 1).find((t) => t.id && !done.has(t.id));
+                toast(`Đã gắn ${isW ? "WB " + placing.slice(1) : "bài " + placing} vào trang ${p}` + (nxt ? ` · tiếp: ${isW ? "WB " + nxt.id!.slice(1) : nxt.id} (Esc để dừng)` : ""));
+                setPlacing(nxt?.id || null);
+                return;
               }
               setPlacing(null);
             }}
             onMarkerMenu={(m) => {
-              if (window.confirm(`Gỡ nút bài ${m.id} khỏi trang ${m.page}?\n(Có thể gắn lại bằng nút 📍 cạnh tên bài ở cột Nghe.)`)) {
-                setUserSync({ ...userSync, [m.id]: null });
+              if (window.confirm(`Gỡ nút ${m.label || "bài " + m.id} khỏi trang ${m.page}?\n(Có thể gắn lại bằng nút 📍 ở cột Nghe.)`)) {
+                if (m.id.startsWith("W")) setWbSync({ ...wbSync, [m.id]: null });
+                else setUserSync({ ...userSync, [m.id]: null });
               }
             }}
             toolbarExtra={
@@ -327,18 +360,47 @@ function FileView({ root, level, sync, file, setFile }: {
         ) : (
           <>
             <div className="seg">
-              <button className={side === "listen" ? "on" : ""} onClick={() => setSide("listen")}>🎧 Nghe <span className="badge">{tracks.length}</span></button>
+              <button className={side === "listen" ? "on" : ""} onClick={() => setSide("listen")}>🎧 Nghe <span className="badge">{isWB ? wbTracks.length : tracks.length}</span></button>
               <button className={side === "practice" ? "on" : ""} onClick={() => setSide("practice")}>✍️ Bài tập <span className="badge">{exItems.length}</span></button>
               <button className={side === "tests" ? "on" : ""} onClick={() => setSide("tests")}>📝 Đề <span className="badge">{testItems.length}</span></button>
             </div>
 
-            {side === "listen" && (
+            {side === "listen" && isWB && (
+              <WbListen
+                tracks={wbTracks}
+                markers={wbMk}
+                page={page}
+                current={current}
+                placing={placing}
+                setPlacing={setPlacing}
+                play={(i) => {
+                  playList(wbTracks, i, `${level.name} · Workbook`);
+                  const m = wbMk.find((x) => x.id === wbTracks[i].id);
+                  if (m) goPage(m.page);
+                }}
+                follow={follow}
+                setFollow={setFollow}
+              />
+            )}
+
+            {side === "listen" && !isWB && (
               <div className="side-body">
-                {tracks.length > 0 && (
-                  <p className="muted small pad-s" style={{ margin: 0 }}>
-                    Bấm 📍 cạnh bài nghe rồi bấm lên số bài trên trang sách để gắn nút ▶ (chỉ cần làm 1 lần). Chuột phải vào nút để gỡ.
-                  </p>
-                )}
+                {tracks.length > 0 && (() => {
+                  const placed = new Set(sbMarkers.filter((m) => !m.approx && m.x != null).map((m) => m.id));
+                  const free = tracks.find((t) => t.id && !placed.has(t.id));
+                  return (
+                    <div className="pad-s">
+                      <p className="muted small" style={{ margin: "0 0 6px" }}>
+                        Trang chưa có nút ▶? Bấm <b>Gắn lần lượt</b> rồi bấm vào số bài trên trang theo thứ tự — app tự chuyển sang bài kế. Chuột phải vào nút để gỡ.
+                      </p>
+                      {free && (
+                        <button className={"btn small" + (placing ? " primary" : "")} onClick={() => setPlacing(placing ? null : free.id!)}>
+                          {placing ? "■ Dừng gắn" : `📍 Gắn lần lượt (từ bài ${free.id})`}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
                 {sbMarkers.length > 0 && (
                   <label className="toggle">
                     <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Sách tự lật theo bài đang nghe
@@ -436,6 +498,73 @@ function FileView({ root, level, sync, file, setFile }: {
   );
 }
 
+function WbListen({ tracks, markers, page, current, placing, setPlacing, play, follow, setFollow }: {
+  tracks: Track[];
+  markers: Marker[];
+  page: number;
+  current: Track | null;
+  placing: string | null;
+  setPlacing: (id: string | null) => void;
+  play: (i: number) => void;
+  follow: boolean;
+  setFollow: (v: boolean) => void;
+}) {
+  const byId = Object.fromEntries(markers.map((m) => [m.id, m]));
+  const onPage = tracks.filter((t) => byId[t.id!]?.page === page);
+  const firstFree = tracks.find((t) => !byId[t.id!]);
+  if (!tracks.length) return <div className="side-body"><div className="muted small pad-s">Cấp độ này chưa có audio Workbook.</div></div>;
+  return (
+    <div className="side-body">
+      <div className="hint">
+        Audio Workbook đánh số theo thứ tự trong sách (track 1, 2, 3…). Lần đầu: bấm <b>Gắn lần lượt</b> rồi lật sách, bấm vào từng bài nghe theo
+        thứ tự — app tự chuyển sang track kế tiếp. Esc để dừng.
+      </div>
+      <div className="row" style={{ margin: "4px 0" }}>
+        {firstFree && (
+          <button className={"btn small" + (placing ? " primary" : "")} onClick={() => setPlacing(placing ? null : firstFree.id!)}>
+            {placing ? "■ Dừng gắn" : `📍 Gắn lần lượt (từ track ${firstFree.id!.slice(1)})`}
+          </button>
+        )}
+        <label className="toggle">
+          <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Sách tự lật
+        </label>
+      </div>
+      {onPage.length > 0 && (
+        <div className="side-group">
+          <div className="side-h">Trên trang {page}</div>
+          {onPage.map((t) => (
+            <button key={t.id} className={"side-item hot" + (current?.id === t.id ? " active" : "")} onClick={() => play(tracks.indexOf(t))}>
+              ▶ {t.title}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="side-group">
+        <div className="side-h">Tất cả audio Workbook</div>
+        {tracks.map((t, i) => {
+          const m = byId[t.id!];
+          return (
+            <div key={t.id} className={"side-item track-row" + (current?.id === t.id ? " active" : "") + (placing === t.id ? " placing" : "")} onClick={() => play(i)}>
+              <span className="ellipsis">{current?.id === t.id ? "🔊 " : ""}{t.title}</span>
+              {m && <span className="badge">tr.{m.page}</span>}
+              <button
+                className="icon small pin"
+                title="Gắn track này vào vị trí trên trang đang xem"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPlacing(placing === t.id ? null : t.id!);
+                }}
+              >
+                📍
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function testLabel(it: TestItem) {
   const kind = { test: "Đề", answers: "Đáp án", sheet: "Phiếu trả lời", overlay: "Tấm chấm điểm" }[it.kind] || "";
   const base = it.name.replace(/\.(pdf|doc)$/i, "").replace(/^nef_[a-z]+_/i, "").replace(/_/g, " ");
@@ -450,12 +579,22 @@ function BooksTab({ root, level, sync }: { root: string; level: Level; sync: Syn
   const book = books.find((b) => b.role === role) || books[0];
   const [page, setPage] = usePersist<number>(kPage(level.id, book?.role || "x"), 1);
   const [userSync, setUserSync] = usePersist<UserSync>(kUserSync(level.id), {});
-  const markers = useMemo(() => markersFor(sync, book?.role || "", level, userSync), [sync, book, level, userSync]);
+  const [wbSync, setWbSync] = usePersist<UserSync>(kUserSync(level.id, "wb"), {});
+  const wbTracks = useMemo(() => wbTracksOf(level), [level]);
+  const markers = useMemo(
+    () => (book?.role === "wb" || book?.role === "wbkey" ? wbMarkers(level, wbSync) : markersFor(sync, book?.role || "", level, userSync)),
+    [sync, book, level, userSync, wbSync]
+  );
   useEffect(() => {
     if (book) setTranslateContext(`${level.name} · ${book.label} · tr.${page}`);
   }, [book, page, level.name]);
   if (!book) return <div className="empty">Chưa có sách.</div>;
   const playId = (id: string) => {
+    if (id.startsWith("W")) {
+      const i = wbTracks.findIndex((x) => x.id === id);
+      if (i >= 0) playList(wbTracks, i, `${level.name} · Workbook`);
+      return;
+    }
     const t = level.classAudio.find((x) => x.id === id);
     if (!t) return;
     const list = level.classAudio.filter((x) => fileOfTrack(x) === fileOfTrack(t));
@@ -482,7 +621,10 @@ function BooksTab({ root, level, sync }: { root: string; level: Level; sync: Syn
           markers={markers}
           activeMarker={current?.id}
           onMarker={playId}
-          onMarkerMenu={(m) => window.confirm(`Gỡ nút bài ${m.id}?`) && setUserSync({ ...userSync, [m.id]: null })}
+          onMarkerMenu={(m) =>
+            window.confirm(`Gỡ nút ${m.label || "bài " + m.id}?`) &&
+            (m.id.startsWith("W") ? setWbSync({ ...wbSync, [m.id]: null }) : setUserSync({ ...userSync, [m.id]: null }))
+          }
         />
       </section>
     </div>
