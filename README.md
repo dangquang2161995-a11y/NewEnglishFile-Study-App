@@ -1,0 +1,62 @@
+# NewEnglishFile Study App
+
+App học bộ **New English File** (6 cấp: Beginner → Advanced) — sách PDF, audio, bài tập CD-ROM và đề kiểm tra trong một chỗ.
+Tauri 2 + React + TypeScript. Không cần mạng, không cần AI.
+
+## Cách app tìm dữ liệu
+
+App **không chép** dữ liệu. Nó đọc thẳng thư mục `Tiếng anh` của bạn:
+
+```
+Tiếng anh\
+ ├─ 1.BEGINNER … 6.ADVANCED     ← file gốc, giữ nguyên
+ └─ _nef_data\
+     ├─ library.json            ← danh mục (đường dẫn TƯƠNG ĐỐI)
+     ├─ exercises\*.json        ← bài tập chuyển từ XML của CD-ROM
+     ├─ tests\<cấp>\            ← đề + audio lấy ra từ file .nrg
+     ├─ audio\beginner\         ← audio đề Beginner đổi từ .wma sang .mp3
+     └─ tools\build_library.py  ← bộ quét
+```
+
+Vì mọi đường dẫn đều tương đối, **chép cả thư mục `Tiếng anh` sang máy khác / ổ khác rồi mở app, bấm "Đổi thư mục…" chọn lại là xong**. Tiến độ học lưu trong app trên máy, không mất khi đổi thư mục.
+
+## Chạy app (Windows)
+
+Cần có (máy đã từng build app Tauri thì đã đủ):
+- Node.js 18+
+- Rust (rustup) + Microsoft C++ Build Tools
+- WebView2 (Windows 10/11 có sẵn)
+
+```bash
+npm install
+npm run tauri dev      # chạy thử
+npm run tauri build    # tạo file cài đặt: src-tauri/target/release/bundle/nsis/*.exe
+```
+
+Lần đầu mở app → **Chọn thư mục…** → chọn thư mục `Tiếng anh`.
+
+## Khi thêm / sửa file dữ liệu
+
+Chép file mới vào đúng thư mục cấp độ rồi chạy lại bộ quét (cần Python 3; `--extract` cần thêm ffmpeg):
+
+```bash
+python "E:\Tiếng anh\_nef_data\tools\build_library.py" "E:\Tiếng anh"            # quét nhanh
+python "E:\Tiếng anh\_nef_data\tools\build_library.py" "E:\Tiếng anh" --extract  # + giải nén .nrg, đổi .wma
+```
+
+Trong app bấm **Tải lại thư viện**.
+
+## Tính năng
+
+- **Bài học theo File**: sách mở bên trái (Student's Book / Workbook / Teacher's Book / Key), bên phải là bài nghe, bài tập và đề của File đó. Bấm 📌 để app nhớ trang đầu của mỗi File.
+- **Trình phát audio**: tua, lặp A–B, lặp bài, tốc độ 0.5–1.5×. Phím tắt: Space, ← →.
+- **Luyện tập** (từ CD-ROM): chép chính tả từng câu (Int/Upper/Adv), ngữ pháp trắc nghiệm / viết lại câu, từ vựng điền từ (có audio hoặc giọng máy đọc), Words & Phrases (Beginner), trắc nghiệm đọc hiểu, cấu tạo từ, bảng phát âm. Điểm được lưu.
+- **Đề kiểm tra**: Entry / Quick / File / Progress / End-of-course test, đáp án, transcript, audio đề. File .doc mở bằng Word.
+- **Tiến độ**: đánh dấu File đã học, nút "Học tiếp" ở trang chủ.
+
+## Giới hạn hiện tại
+
+- Audio sách học **Pre-Intermediate** là 1 file dài cho mỗi CD (chưa cắt theo bài).
+- Track audio **Intermediate** chưa ghép với số bài trong sách (nghe theo CD ở tab Nghe).
+- Thiếu audio Workbook **Elementary** và vài trang cuối Workbook **Pre-Intermediate**.
+- Sách scan chưa OCR nên chưa tìm kiếm chữ trong sách được.
