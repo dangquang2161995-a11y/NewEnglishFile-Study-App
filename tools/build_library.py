@@ -826,7 +826,14 @@ def build_level(lv, extract):
                 break
         else:
             log(f"   thieu sach: {label}")
+    for b in books:
+        o = os.path.join(OUT, "ocr", f"{lv['id']}_{b['role']}.json")
+        if os.path.exists(o):
+            b["ocr"] = rel(o)
     out["books"] = books
+    sp = os.path.join(OUT, "sync", f"{lv['id']}.json")
+    if os.path.exists(sp):
+        out["sync"] = rel(sp)
     # audio sach hoc
     ca = class_audio(lv)
     out["classAudio"] = ca

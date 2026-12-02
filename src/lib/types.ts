@@ -4,6 +4,7 @@ export interface Book {
   role: "sb" | "wb" | "wbkey" | "tb" | "tests" | "extra" | "level" | string;
   label: string;
   src: string;
+  ocr?: string; // _nef_data/ocr/... (chu nhan dang tu sach scan)
 }
 
 export interface Track {
@@ -49,6 +50,15 @@ export interface Level {
   tests: Tests | null;
   testsPending?: string;
   fileCount: number;
+  sync?: string; // _nef_data/sync/<level>.json (vi tri bai nghe tren trang sach)
+}
+
+export interface SyncBook {
+  markers: { id: string; page: number; x: number; y: number }[];
+  fileStart: Record<string, number>;
+}
+export interface SyncData {
+  [role: string]: SyncBook;
 }
 
 export interface Library {

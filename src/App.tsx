@@ -3,7 +3,10 @@ import { allowRoot, getRoot, loadLibrary, pickFolder, setRoot } from "./lib/data
 import type { Library } from "./lib/types";
 import { PlayerProvider } from "./components/Player";
 import LevelView from "./pages/LevelView";
-import { kDone, kLast, store } from "./lib/store";
+import { kDone, kLast, store, usePersist } from "./lib/store";
+import Translator, { kWords, SavedWord } from "./components/Translator";
+import Toaster from "./components/Toast";
+import Words from "./pages/Words";
 
 type State =
   | { kind: "setup"; msg?: string }
@@ -14,6 +17,7 @@ export default function App() {
   const [st, setSt] = useState<State>({ kind: "loading" });
   const [levelId, setLevelId] = useState<string | null>(null);
   const [startFile, setStartFile] = useState<number | null>(null);
+  const [showWords, setShowWords] = useState(false);
 
   async function open(root: string) {
     setSt({ kind: "loading" });
@@ -70,23 +74,29 @@ export default function App() {
   return (
     <PlayerProvider root={root}>
       <div className="app">
-        {level ? (
-          <LevelView key={level.id} root={root} level={level} initialFile={startFile} onBack={() => { setLevelId(null); setStartFile(null); }} />
+        {showWords ? (
+          <Words onBack={() => setShowWords(false)} />
+        ) : level ? (
+          <LevelView key={level.id} root={root} level={level} initialFile={startFile} onBack={() => { setLevelId(null); setStartFile(null); }} onWords={() => setShowWords(true)} />
         ) : (
-          <Home lib={lib} root={root} onOpen={(id, f) => { setLevelId(id); setStartFile(f ?? null); }} onChange={choose} onReload={() => open(root)} />
+          <Home lib={lib} root={root} onOpen={(id, f) => { setLevelId(id); setStartFile(f ?? null); }} onChange={choose} onReload={() => open(root)} onWords={() => setShowWords(true)} />
         )}
       </div>
+      <Translator />
+      <Toaster />
     </PlayerProvider>
   );
 }
 
-function Home({ lib, root, onOpen, onChange, onReload }: {
+function Home({ lib, root, onOpen, onChange, onReload, onWords }: {
   lib: Library;
   root: string;
   onOpen: (id: string, file?: number) => void;
   onChange: () => void;
   onReload: () => void;
+  onWords: () => void;
 }) {
+  const [words] = usePersist<SavedWord[]>(kWords, []);
   const last = store.read<{ level: string; file: number } | null>(kLast, null);
   const lastLevel = last && lib.levels.find((l) => l.id === last.level);
   return (
@@ -96,11 +106,14 @@ function Home({ lib, root, onOpen, onChange, onReload }: {
           <h1>New English File</h1>
           <div className="muted">6 cấp độ · sách, audio, bài tập và đề kiểm tra</div>
         </div>
-        {lastLevel && (
-          <button className="btn primary" onClick={() => onOpen(lastLevel.id, last!.file)}>
-            ▶ Học tiếp: {lastLevel.name} · File {last!.file}
-          </button>
-        )}
+        <div className="row" style={{ marginBottom: 0 }}>
+          <button className="btn" onClick={onWords}>⭐ Sổ từ vựng ({words.length})</button>
+          {lastLevel && (
+            <button className="btn primary big" onClick={() => onOpen(lastLevel.id, last!.file)}>
+              ▶ Học tiếp: {lastLevel.name} · File {last!.file}
+            </button>
+          )}
+        </div>
       </header>
       <div className="levels">
         {lib.levels.map((l, i) => {
@@ -129,6 +142,12 @@ function Home({ lib, root, onOpen, onChange, onReload }: {
             </button>
           );
         })}
+      </div>
+      <div className="tips">
+        <div><b>📖 Đọc sách</b> Lăn chuột để cuộn, Ctrl + lăn để phóng to. Nút <span className="mk demo">▶ 1.2</span> trên trang phát đúng bài nghe đó.</div>
+        <div><b>𝐓 Ghi chú</b> Chọn công cụ Gõ chữ rồi bấm lên trang để viết; kéo ✥ để di chuyển, 🗑 để xoá. 🖍 Tô để đánh dấu.</div>
+        <div><b>🌐 Dịch</b> Bôi đen chữ ở bất kỳ đâu (sách, bài tập, đề) để xem nghĩa tiếng Việt và lưu vào Sổ từ.</div>
+        <div><b>⌨️ Phím tắt</b> Space phát/dừng · ← → tua 5 giây · PageUp/PageDown lật trang · Esc thoát công cụ.</div>
       </div>
       <footer className="home-foot">
         <span className="muted small ellipsis" title={root}>Thư mục dữ liệu: {root}</span>

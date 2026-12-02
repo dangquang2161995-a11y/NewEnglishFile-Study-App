@@ -78,3 +78,17 @@ export async function pickFolder(): Promise<string | null> {
   const r = await open({ directory: true, multiple: false, title: "Chọn thư mục 'Tiếng anh'" });
   return typeof r === "string" ? r : null;
 }
+
+const syncCache = new Map<string, Promise<any>>();
+export function loadJson<T>(root: string, rel: string): Promise<T | null> {
+  const key = root + "|" + rel;
+  if (!syncCache.has(key)) {
+    syncCache.set(
+      key,
+      fetch(fileUrl(root, rel))
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)
+    );
+  }
+  return syncCache.get(key)!;
+}

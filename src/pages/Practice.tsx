@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import type { Exercises, Level } from "../lib/types";
 import { loadExercises } from "../lib/data";
 import { kScore, Score, usePersist } from "../lib/store";
+import { setTranslateContext } from "../components/Translator";
 import {
   DictationEx,
   GrammarEx,
@@ -102,6 +103,10 @@ export default function Practice({ root, level, sel, setSel }: {
     if (ex.pronounce.length) add("pronounce", [{ label: "Bảng âm & từ", index: 0 }]);
     return g;
   }, [ex]);
+
+  useEffect(() => {
+    if (ex && sel) setTranslateContext(`${level.name} · ${exTitle(ex, sel)}`);
+  }, [ex, sel, level.name]);
 
   if (!level.exercises) return <div className="empty">Cấp độ này chưa có dữ liệu bài tập CD-ROM.</div>;
   if (err) return <div className="empty">{err}</div>;

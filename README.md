@@ -48,6 +48,11 @@ Trong app bấm **Tải lại thư viện**.
 
 ## Tính năng
 
+- **Đọc sách cuộn liên tục**: lăn chuột để cuộn, Ctrl + lăn để phóng to, PageUp/PageDown lật trang.
+- **Ghi chú trên sách/đề**: công cụ 𝐓 Gõ chữ (bấm chỗ bất kỳ để gõ, kéo ✥ để di chuyển, đổi màu/cỡ, 🗑 xoá) và 🖍 Tô. Ghi chú lưu trong app, không sửa file PDF gốc.
+- **Khớp audio với sách**: nút ▶ 1.12 ngay trên trang sách phát đúng bài; sách tự lật theo bài đang nghe. Elementary và một phần Beginner được nhận dạng tự động; các cấp khác bấm 📍 cạnh bài nghe rồi bấm lên trang để gắn (1 lần).
+- **Bôi đen để dịch** sang tiếng Việt (cần mạng) ở sách, bài tập, đề; ⭐ lưu vào Sổ từ vựng (tự kiểm tra, xuất CSV).
+
 - **Bài học theo File**: sách mở bên trái (Student's Book / Workbook / Teacher's Book / Key), bên phải là bài nghe, bài tập và đề của File đó. Bấm 📌 để app nhớ trang đầu của mỗi File.
 - **Trình phát audio**: tua, lặp A–B, lặp bài, tốc độ 0.5–1.5×. Phím tắt: Space, ← →.
 - **Luyện tập** (từ CD-ROM): chép chính tả từng câu (Int/Upper/Adv), ngữ pháp trắc nghiệm / viết lại câu, từ vựng điền từ (có audio hoặc giọng máy đọc), Words & Phrases (Beginner), trắc nghiệm đọc hiểu, cấu tạo từ, bảng phát âm. Điểm được lưu.
